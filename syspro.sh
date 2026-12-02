@@ -3064,29 +3064,45 @@ maintenance_tasks() {
     echo -e " 4. ${GREEN}America/Los_Angeles${PLAIN}   (美西时间 UTC-7/8)"
     echo -e " 5. ${GREEN}America/New_York${PLAIN}      (美东时间 UTC-4/5)"
     echo -e " 6. ${GREEN}Europe/London${PLAIN}         (伦敦时间 UTC+0/1)"
-    echo -e " 0. ${YELLOW}保持不变${PLAIN}"
+    echo -e " 0. ${YELLOW}保持不变${PLAIN}    (默认 1: 上海时间)"
     
-    # 输入验证（时区无法自动推断，必须保留交互）
-    # 默认值取 0（保持不变）: 既然无法判断用户在哪个时区，直接回车就不应改动系统时间，
-    # 否则欧洲/美洲的机器会被默默改成 UTC+8，cron 任务时间全部错位。
-    while true; do
-        read -r -p "请输入选项 [0-6] (默认0: 保持不变): " TZ_CHOICE
-        if [[ "$TZ_CHOICE" =~ ^[0-6]$ || -z "$TZ_CHOICE" ]]; then
-            break
+    # 默认 Asia/Shanghai（回车=1）。SYSPRO_TZ 环境变量可非交互覆盖，
+    # 用于一键/管道执行（read 读不到 stdin）场景；留空字符串表示保持不变。
+    # 旧版默认 0 会让一键执行时静默跳过时区设置，用户以为设了其实没生效。
+    if [[ -n "${SYSPRO_TZ+x}" ]]; then
+        # 环境变量优先：直接传 IANA 时区名，如 SYSPRO_TZ=Asia/Shanghai
+        # 白名单校验：只允许 字母/数字/下划线/+/- 和 /（如 Asia/Shanghai、Etc/GMT+8），
+        # 拒绝 ../ 路径穿越和 shell 元字符，避免注入到 ln -sf 的目标路径。
+        if [[ -n "$SYSPRO_TZ" && ! "$SYSPRO_TZ" =~ ^[A-Za-z0-9_/+:-]+$ ]]; then
+            log_err "SYSPRO_TZ 含非法字符: $SYSPRO_TZ（仅允许 IANA 时区名），使用默认 Asia/Shanghai"
+            SET_TZ="Asia/Shanghai"
+        else
+            SET_TZ="$SYSPRO_TZ"
+            [ -n "$SET_TZ" ] && log_info "从 SYSPRO_TZ 读取时区: $SET_TZ"
         fi
-        log_err "无效输入，请输入 0-6 之间的数字"
-    done
+    else
+        while true; do
+            if ! read -r -p "请输入选项 [0-6] (默认1: 上海 UTC+8): " TZ_CHOICE; then
+                log_warn "无法读取输入（非交互环境），使用默认时区 Asia/Shanghai"
+                TZ_CHOICE=1
+            fi
+            if [[ "$TZ_CHOICE" =~ ^[0-6]$ || -z "$TZ_CHOICE" ]]; then
+                break
+            fi
+            log_err "无效输入，请输入 0-6 之间的数字"
+        done
 
-    case "${TZ_CHOICE:-0}" in
-        1) SET_TZ="Asia/Shanghai" ;;
-        2) SET_TZ="Asia/Hong_Kong" ;;
-        3) SET_TZ="Asia/Tokyo" ;;
-        4) SET_TZ="America/Los_Angeles" ;;
-        5) SET_TZ="America/New_York" ;;
-        6) SET_TZ="Europe/London" ;;
-        0) SET_TZ="" ;;
-        *) SET_TZ="" ;;
-    esac
+        case "${TZ_CHOICE:-1}" in
+            1|"") SET_TZ="Asia/Shanghai" ;;
+            2) SET_TZ="Asia/Hong_Kong" ;;
+            3) SET_TZ="Asia/Tokyo" ;;
+            4) SET_TZ="America/Los_Angeles" ;;
+            5) SET_TZ="America/New_York" ;;
+            6) SET_TZ="Europe/London" ;;
+            0) SET_TZ="" ;;
+            *) SET_TZ="Asia/Shanghai" ;;
+        esac
+    fi
 
     if [ -n "$SET_TZ" ]; then
         if [ ! -f "/usr/share/zoneinfo/$SET_TZ" ]; then

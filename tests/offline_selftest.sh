@@ -213,6 +213,18 @@ check "原有 action_install_other_bbr 保留" "hasre '^action_install_other_bbr
 check "原有 action_uninstall_kernels 保留" "hasre '^action_uninstall_kernels\(\) *\{'"
 check "原有 uninstall_syspro 保留"         "hasre '^uninstall_syspro\(\) *\{'"
 
+echo "=== 时区：默认上海 + 非交互 ==="
+check "默认时区为 Asia/Shanghai"       "has 'SET_TZ=\"Asia/Shanghai\"'"
+check "回车默认选 1"                   "has 'TZ_CHOICE:-1'"
+check "空输入落到上海"                 "has '1|\"\") SET_TZ=\"Asia/Shanghai\"'"
+check "SYSPRO_TZ 环境变量覆盖"         "has 'SYSPRO_TZ+x'"
+check "SYSPRO_TZ 赋值路径"             "has 'SET_TZ=\"\$SYSPRO_TZ\"'"
+check "SYSPRO_TZ 白名单校验"           "has 'SYSPRO_TZ 含非法字符'"
+check "read 失败不再静默跳过"          "has '无法读取输入（非交互环境）'"
+check "read 失败回退 Shanghai"         "has 'TZ_CHOICE=1'"
+check "菜单提示默认1"                   "has '默认1: 上海 UTC+8'"
+check "时区数据检查保留"               "has '系统缺少时区数据'"
+
 echo "=============================================="
 printf '总计 %d 项，通过 %d，失败 %d\n' "$((PASS + FAIL))" "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1
